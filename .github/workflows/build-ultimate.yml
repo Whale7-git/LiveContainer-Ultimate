@@ -1,40 +1,28 @@
-name: Build LiveContainer 3.8.15 Ultimate (Ultimate & Ultimate-ThemeMod)
-
+name: LiveContainer Plus M0 (single IPA)
 on:
   workflow_dispatch:
-    inputs:
-      publish_release:
-        description: "Publish GitHub Release with Ultimate & Ultimate-ThemeMod IPAs"
-        type: boolean
-        default: false
-      release_tag:
-        description: "Release tag name (when publish_release is true)"
-        type: string
-        default: "v3.8.15-ultimate"
   push:
-    branches: [main]
-    paths-ignore:
-      - 'docs/**'
-      - '**.md'
-      - 'loopback-overrides/**'
-
+    branches: [m0-baseline]
 permissions:
-  contents: write
-
+  contents: read
 concurrency:
-  group: build-ultimate-${{ github.ref }}
-  cancel-in-progress: true
+  group: lc-plus-m0-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build-ultimate:
-    name: Build SideStore + StikPairFFI + LiveContainer 3.8.15 (Ultimate + ThemeMod)
+    name: Build single LiveContainer Plus M0 IPA
+    if: github.repository == 'Whale7-git/LiveContainer-Ultimate'
     runs-on: xcode-27
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Setup Xcode 27.2
-        uses: maxim-lobanov/setup-xcode@v1.6.0
+        uses: maxim-lobanov/setup-xcode@60606e260d2fc5762a71e64e74b2174e8ea3c8bd # v1.6.0
         with:
           xcode-version: '27.2'
 
@@ -46,14 +34,14 @@ jobs:
 
       - name: Check cached patched SideStore IPA
         id: ss-ipa-cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: dist/SideStore-6c257acf-patched.ipa
           key: sidestore-patched-6c257acf-xcode272-${{ hashFiles('SideStorePatches/**') }}
 
       - name: Restore SideStore SPM / DerivedData cache
         if: steps.ss-ipa-cache.outputs.cache-hit != 'true'
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             ~/Library/Caches/org.swift.swiftpm
@@ -101,7 +89,7 @@ jobs:
 
       - name: Check cached StikPairFFI.xcframework
         id: sp-cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: dist/StikPairFFI.xcframework
           key: stikpair-ffi-xcode272-ios15-${{ hashFiles('StikPairFFI/**') }}
@@ -114,7 +102,7 @@ jobs:
 
       - name: Cache Rust build artifacts
         if: steps.sp-cache.outputs.cache-hit != 'true'
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: StikPairFFI
 
@@ -125,7 +113,7 @@ jobs:
           bash StikPairFFI/build_xcframework.sh "$PWD/dist/StikPairFFI.xcframework"
 
       - name: Restore LiveContainer Dependencies cache (StikJIT 2.0.1)
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: LiveContainer/Dependencies
           key: lc-deps-stikjit-201-v1
@@ -135,7 +123,7 @@ jobs:
         run: bash .github/prepare_dependencies.sh
 
       - name: Download / Cache StikDebug 3.2.2 IPA (for Built-in StikDebug)
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         id: sd-ipa-cache
         with:
           path: dist/StikDebug-3.2.2.ipa
@@ -149,16 +137,16 @@ jobs:
 
       - name: Cache Bundled Official DDI (Cryptex & Personalized)
         id: ddi-cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: dist/bundled-ddi
-          key: bundled-ddi-doronz88-v1
+          key: bundled-ddi-doronz88-a9ae4c1c47105d195d860badf04c0e2a835b99d8
 
       - name: Fetch Official Bundled DDI (iOS 26.4+/27 Cryptex + iOS 17.4-26.3 Personalized)
         if: steps.ddi-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
-          BASE="https://github.com/doronz88/DeveloperDiskImage/raw/refs/heads/main/PersonalizedImages"
+          BASE="https://github.com/doronz88/DeveloperDiskImage/raw/a9ae4c1c47105d195d860badf04c0e2a835b99d8/PersonalizedImages"
           mkdir -p dist/bundled-ddi/Xcode_iOS_DDI_Cryptex dist/bundled-ddi/Xcode_iOS_DDI_Personalized
           for f in BuildManifest.plist Image.dmg Image.dmg.trustcache Image.dmg.cryptex_info Image.dmg.root_hash; do
             curl -fsSL --retry 3 --retry-delay 2 \
@@ -179,25 +167,6 @@ jobs:
           ls -la LiveContainer/Dependencies
           ls -la LiveContainer/Dependencies/StikPairFFI.xcframework
 
-      - name: Cache Built-in LCAnimeTheme v1.4.1 & LCModHub v1.6.2
-        id: modules-cache
-        uses: actions/cache@v4
-        with:
-          path: dist/builtin-modules
-          key: builtin-modules-lcat-141-lcmh-162-v1
-
-      - name: Fetch LCAnimeTheme v1.4.1 & LCModHub v1.6.2 Release Artifacts
-        if: steps.modules-cache.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p dist/builtin-modules
-          curl -fsSL -o dist/builtin-modules/LCAnimeTheme.dylib \
-            "https://github.com/123huaiyy/LCAnimeTheme/releases/download/v1.4.1/LCAnimeTheme.dylib"
-          curl -fsSL -o dist/builtin-modules/KanameRana_Default.lctheme \
-            "https://github.com/123huaiyy/LCAnimeTheme/releases/download/v1.4.1/KanameRana_Default.lctheme"
-          curl -fsSL -o dist/builtin-modules/LCModHub.dylib \
-            "https://github.com/123huaiyy/LCModHub/releases/download/v1.6.2/LCModHub.dylib"
-          ls -lh dist/builtin-modules
-
       - name: Archive Ultimate Edition (Built-in StikJIT 2.0.1 + StikDebug 3.2.2)
         run: |
           set -o pipefail
@@ -213,7 +182,7 @@ jobs:
             -xcconfig "$PWD/scripts/xcconfig/ultimate.xcconfig" \
             2>&1 | tee build/logs/ultimate.log | tail -n 100
 
-      - name: Package Ultimate & Ultimate-ThemeMod Editions
+      - name: Package single M0 IPA
         run: |
           chmod +x scripts/package_edition.sh
           mkdir -p dist/releases
@@ -222,35 +191,24 @@ jobs:
             ultimate \
             "$PWD/build/archive-ultimate.xcarchive" \
             "$PWD/dist/SideStore-6c257acf-patched.ipa" \
-            "$PWD/dist/releases/LiveContainer-SideStore-3.8.15-Ultimate.ipa" \
+            "$PWD/dist/releases/LiveContainer-Plus-M0.ipa" \
             "$PWD/dylibify" \
             "$PWD/LiveContainer" \
             "$PWD/dist/StikDebug-3.2.2.ipa"
 
-          BUNDLED_DDI_DIR="$PWD/dist/bundled-ddi" \
-          BUILTIN_ANIME_THEME_DYLIB="$PWD/dist/builtin-modules/LCAnimeTheme.dylib" \
-          BUILTIN_THEME_PACK="$PWD/dist/builtin-modules/KanameRana_Default.lctheme" \
-          BUILTIN_MODHUB_DYLIB="$PWD/dist/builtin-modules/LCModHub.dylib" \
-          bash scripts/package_edition.sh \
-            ultimate-thememod \
-            "$PWD/build/archive-ultimate.xcarchive" \
-            "$PWD/dist/SideStore-6c257acf-patched.ipa" \
-            "$PWD/dist/releases/LiveContainer-SideStore-3.8.15-Ultimate-ThemeMod.ipa" \
-            "$PWD/dylibify" \
-            "$PWD/LiveContainer" \
-            "$PWD/dist/StikDebug-3.2.2.ipa"
-
-      - name: Forensically Verify Both Editions
+      - name: Verify single Ultimate IPA and record provenance
         run: |
-          python3 scripts/verify_ipas.py \
-            dist/releases/LiveContainer-SideStore-3.8.15-Ultimate.ipa \
-            dist/releases/LiveContainer-SideStore-3.8.15-Ultimate-ThemeMod.ipa
-          (cd dist/releases && shasum -a 256 *.ipa > SHA256SUMS.txt)
+          set -euo pipefail
+          python3 -c 'import sys; from scripts.verify_ipas import verify_ipa; verify_ipa(sys.argv[1], "ultimate")' dist/releases/LiveContainer-Plus-M0.ipa
+          (cd dist/releases && shasum -a 256 LiveContainer-Plus-M0.ipa > SHA256SUMS.txt)
+          cp upstream.lock.json dist/releases/upstream.lock.json
+          git rev-parse HEAD > dist/releases/build-commit.txt
+          xcodebuild -version > dist/releases/xcode-version.txt
           cat dist/releases/SHA256SUMS.txt
 
       - name: Upload Build Logs on Failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: livecontainer-build-logs
           path: |
@@ -258,38 +216,14 @@ jobs:
             sidestore-build.log
           if-no-files-found: ignore
 
-      - name: Upload Ultimate & Ultimate-ThemeMod IPAs
-        uses: actions/upload-artifact@v4
+      - name: Upload M0 test IPA (not a release)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: LiveContainer-3.8.15-Ultimate-Editions
+          name: LiveContainer-Plus-M0
+          if-no-files-found: error
           path: |
-            dist/releases/LiveContainer-SideStore-3.8.15-Ultimate.ipa
-            dist/releases/LiveContainer-SideStore-3.8.15-Ultimate-ThemeMod.ipa
+            dist/releases/LiveContainer-Plus-M0.ipa
             dist/releases/SHA256SUMS.txt
-
-      - name: Publish GitHub Release (Optional)
-        if: inputs.publish_release == true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          TAG="${{ inputs.release_tag }}"
-          cat > dist/releases/release_notes.md <<'EOF'
-          ### 修复
-          - 修复 SideStore 安装的外部应用无法调用内置 StikDebug 的问题：注册 `stikdebug` / `stikjit` URL Scheme，支持冷启动传参及区分宿主与独立版 StikDebug；顶栏 StikDebug 默认使用前台模式（长按可切多开窗口）。
-          - 修复主题美化版在搜索状态下先收起输入法再关闭搜索时，顶部搜索/标题区域与分类栏、应用列表布局重叠的问题。
-          - 修复主题与悬浮模组后台常驻定时器、默认特效/实时模糊导致的发热与掉电问题。
-          - 修复内置 JIT 调试传输断线死循环、RunLoop 退出及包装 URL 解析问题。
-
-          ### 新增与调整
-          - 内置 StikDebug 前台模式新增可拖动贴边悬浮按钮「返回 LC」，点一下即可直接切回 LiveContainer。
-          - 内置模块更新至 `LCAnimeTheme v1.4.1` 与 `LCModHub v1.6.2`，默认采用低负载极简桌面网格布局与轻量半透明悬浮入口（特效可在主题设置中自行打开）。
-          - 更新 `SHA256SUMS.txt` 与双版本构建校验（`Ultimate` 纯净三合一 + `Ultimate-ThemeMod` 美化模组三合一）。
-          EOF
-          gh release delete "$TAG" --yes 2>/dev/null || true
-          gh release create "$TAG" \
-            dist/releases/LiveContainer-SideStore-3.8.15-Ultimate.ipa \
-            dist/releases/LiveContainer-SideStore-3.8.15-Ultimate-ThemeMod.ipa \
-            dist/releases/SHA256SUMS.txt \
-            --title "LiveContainer 3.8.15 Ultimate ($TAG)" \
-            --notes-file dist/releases/release_notes.md \
-            --latest
+            dist/releases/upstream.lock.json
+            dist/releases/build-commit.txt
+            dist/releases/xcode-version.txt
