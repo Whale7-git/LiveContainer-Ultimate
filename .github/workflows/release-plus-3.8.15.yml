@@ -1,0 +1,50 @@
+name: Release LiveContainer Plus 3.8.15
+on:
+  push:
+    branches: [plus-release-3.8.15]
+    paths: ['.github/workflows/release-plus-3.8.15.yml', 'scripts/prepare_plus_release_3815.py']
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: livecontainer-plus-3.8.15-release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.repository == 'Whale7-git/LiveContainer-Ultimate' && github.ref == 'refs/heads/plus-release-3.8.15'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Retrieve exact authorized build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/Whale7-git/LiveContainer-Ultimate/actions/runs/48987544350 --jq '.conclusion == "success" and .head_sha == "117823623369b4b37b4ec9744265eb9c7a384877"' | grep -Fx true
+          curl --fail --silent --show-error --location --retry 2 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            https://api.github.com/repos/Whale7-git/LiveContainer-Ultimate/actions/artifacts/16623015109/zip \
+            -o source-artifact.zip
+          printf '%s  %s\n' 2cc4be1e9b37ff238b6a3be5a975e5d8a0473d548315d5c080588a73792ac0d4 source-artifact.zip | sha256sum --check -
+      - name: Validate IPA and prepare SideStore catalog
+        run: python3 scripts/prepare_plus_release_3815.py
+      - name: Upload draft and publish validated assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=Whale7-git/LiveContainer-Ultimate
+          tag=livecontainer-plus-v3.8.15
+          if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
+            echo 'Release already exists; refusing to overwrite'
+            exit 1
+          fi
+          gh release create "$tag" release/LiveContainer-Plus.ipa release/source.json release/icon.png release/SHA256SUMS.txt \
+            --repo "$repo" --target 117823623369b4b37b4ec9744265eb9c7a384877 --draft \
+            --title "LiveContainer Plus 3.8.15" --notes-file release/release-notes.md
+          gh release view "$tag" --repo "$repo" --json isDraft,assets \
+            --jq '.isDraft and ([.assets[] | select(.state == "uploaded" and .size > 0) | .name] | sort == ["LiveContainer-Plus.ipa","SHA256SUMS.txt","icon.png","source.json"])' | grep -Fx true
+          gh release edit "$tag" --repo "$repo" --draft=false --latest
